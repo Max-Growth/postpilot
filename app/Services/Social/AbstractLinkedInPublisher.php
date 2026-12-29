@@ -21,6 +21,7 @@ use App\Services\Social\Concerns\HasSocialHttpClient;
 use App\Services\Social\Concerns\PublishesThreads;
 use App\Services\Social\LinkCard\LinkCardFetcher;
 use App\Services\Social\LinkCard\LinkCardMetadata;
+use App\Support\Http\NeverSentRequest;
 use App\Support\Social\MediaDownload;
 use App\Support\Social\PublishCheckpoint;
 use App\Support\Social\PublishContentValidator;
@@ -122,6 +123,10 @@ abstract class AbstractLinkedInPublisher
 
     public function publish(Post $post): array
     {
+        if (PublishCheckpoint::linkedInPostIsUnconfirmed($post->error_context)) {
+            throw LinkedInPublishException::unconfirmedPost();
+        }
+
         PublishContentValidator::validate($post);
 
         $content = app(ContentSanitizer::class)->forPost($post);
@@ -415,13 +420,35 @@ abstract class AbstractLinkedInPublisher
      */
     private function createPost(array $payload, string $context): array
     {
-        $response = $this->getHttpClient()->post("{$this->baseUrl()}/rest/posts", $payload);
+        $this->post->writeErrorContext([PublishCheckpoint::LINKEDIN_POST_PENDING => true]);
+
+        try {
+            $response = $this->getHttpClient()->post("{$this->baseUrl()}/rest/posts", $payload);
+        } catch (ConnectionException $exception) {
+            Log::error("{$this->label()} {$context} got no response", ['message' => $exception->getMessage()]);
+
+            if (NeverSentRequest::matches($exception)) {
+                $this->forgetPendingPost();
+
+                throw new PlatformUnavailableException("{$this->label()} could not be reached to create the post");
+            }
+
+            throw LinkedInPublishException::unconfirmedPost();
+        }
 
         if ($response->failed()) {
             Log::error("{$this->label()} {$context} failed", [
                 'status' => $response->status(),
                 'body' => $this->redactResponseBody($response->body()),
+                'request_id' => $response->header('x-li-uuid'),
+                'created_id' => $response->header('x-restli-id'),
             ]);
+
+            if (LinkedInPublishException::mayHaveCreatedPost($response)) {
+                throw LinkedInPublishException::fromUnconfirmedCreation($response);
+            }
+
+            $this->forgetPendingPost();
             $this->handleApiError($response);
         }
 
@@ -431,6 +458,11 @@ abstract class AbstractLinkedInPublisher
             'id' => $postId ?? 'unknown',
             'url' => $this->postUrl($postId ?: null),
         ];
+    }
+
+    private function forgetPendingPost(): void
+    {
+        $this->post->writeErrorContext([], forget: [PublishCheckpoint::LINKEDIN_POST_PENDING]);
     }
 
     /**
