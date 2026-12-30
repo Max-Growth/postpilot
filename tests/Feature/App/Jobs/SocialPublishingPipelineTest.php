@@ -53,7 +53,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
-beforeEach(function () {
+beforeEach(function (): void {
     $this->freezeTime();
     Storage::fake();
     Exceptions::fake();
@@ -67,7 +67,7 @@ beforeEach(function () {
     $this->workerOptions = new WorkerOptions(sleep: 0, maxTries: 1);
 });
 
-test('a pinterest video refused with code 1 after a long processing wait keeps its refusal retries and its upload', function () {
+test('a pinterest video refused with code 1 after a long processing wait keeps its refusal retries and its upload', function (): void {
     $target = scheduledPinterestVideoTarget();
     $workflow = pinterestPipelineWorkflow($target, 'media-123');
     $target->update(['error_context' => [PublishCheckpoint::PINTEREST_WORKFLOW => $workflow, 'processing_retry_count' => 100]]);
@@ -84,7 +84,7 @@ test('a pinterest video refused with code 1 after a long processing wait keeps i
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && Str::endsWith($request->url(), '/v5/media'));
 });
 
-test('a pinterest video still processing after the job waits resumes on the same upload', function () {
+test('a pinterest video still processing after the job waits resumes on the same upload', function (): void {
     Sleep::fake();
     $target = scheduledPinterestVideoTarget();
     $reads = 0;
@@ -115,7 +115,7 @@ test('a pinterest video still processing after the job waits resumes on the same
     Exceptions::assertNothingReported();
 });
 
-test('a pinterest video whose token expires on the status read after the upload resumes without uploading again', function () {
+test('a pinterest video whose token expires on the status read after the upload resumes without uploading again', function (): void {
     Sleep::fake();
     $target = scheduledPinterestVideoTarget();
     $target->socialAccount->update(['token_expires_at' => now()->addDays(30)]);
@@ -138,7 +138,7 @@ test('a pinterest video whose token expires on the status read after the upload 
         ->and(Http::recorded(fn (Request $request): bool => $request->url() === 'https://pinterest-media-upload.s3.amazonaws.com/upload'))->toHaveCount(1);
 });
 
-test('a pinterest video still processing when its retries run out fails as taking too long', function () {
+test('a pinterest video still processing when its retries run out fails as taking too long', function (): void {
     Sleep::fake();
     $target = scheduledPinterestVideoTarget();
     $target->update(['error_context' => [
@@ -154,7 +154,7 @@ test('a pinterest video still processing when its retries run out fails as takin
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && Str::endsWith($request->url(), '/v5/media'));
 });
 
-test('a pinterest video uploaded again after pinterest lost the first upload keeps the wait it already used', function () {
+test('a pinterest video uploaded again after pinterest lost the first upload keeps the wait it already used', function (): void {
     Sleep::fake();
     $target = scheduledPinterestVideoTarget();
     $target->update(['error_context' => [
@@ -176,7 +176,7 @@ test('a pinterest video uploaded again after pinterest lost the first upload kee
     expect(Http::recorded(fn (Request $request): bool => $request->method() === 'POST' && Str::endsWith($request->url(), '/v5/media')))->toHaveCount(1);
 });
 
-test('a linkedin video still processing resumes on the same upload', function (Platform $platform) {
+test('a linkedin video still processing resumes on the same upload', function (Platform $platform): void {
     $target = scheduledLinkedInVideoTarget($platform);
     $statuses = Http::sequence()->push(['status' => 'PROCESSING'])->push(['status' => 'PROCESSING'])->push(['status' => 'AVAILABLE']);
     fakeLinkedInVideoPipeline($statuses(...));
@@ -199,7 +199,7 @@ test('a linkedin video still processing resumes on the same upload', function (P
     Exceptions::assertNothingReported();
 })->with([Platform::LinkedIn, Platform::LinkedInPage]);
 
-test('a linkedin video the network cannot find yet is not uploaded again', function () {
+test('a linkedin video the network cannot find yet is not uploaded again', function (): void {
     $target = scheduledLinkedInVideoTarget();
     $statuses = Http::sequence()->push(['message' => 'Not found'], 404)->push(['message' => 'Not found'], 404)->push(['status' => 'AVAILABLE']);
     fakeLinkedInVideoPipeline($statuses(...));
@@ -213,7 +213,7 @@ test('a linkedin video the network cannot find yet is not uploaded again', funct
         ->and(linkedInPipelineRequests('/rest/posts'))->toHaveCount(1);
 });
 
-test('a linkedin comment keeps its own retries after a long processing wait', function () {
+test('a linkedin comment keeps its own retries after a long processing wait', function (): void {
     $target = scheduledLinkedInVideoTarget();
     $target->update([
         'meta' => ['thread_replies' => [['text' => 'First comment', 'media' => []]]],
@@ -237,7 +237,7 @@ test('a linkedin comment keeps its own retries after a long processing wait', fu
         ->and(linkedInPipelineRequests('/rest/videos?action=initializeUpload'))->toBeEmpty();
 });
 
-test('a linkedin video still processing when its retries run out fails with the last answer linkedin gave', function () {
+test('a linkedin video still processing when its retries run out fails with the last answer linkedin gave', function (): void {
     $target = scheduledLinkedInVideoTarget();
     $target->update(['error_context' => [PublishCheckpoint::LINKEDIN_MEDIA => linkedInPipelineUpload($target), 'ladder_retry_count' => 9]]);
     fakeLinkedInVideoPipeline(fn () => Http::response(['status' => 'PROCESSING', 'id' => 'urn:li:video:1']));
@@ -252,7 +252,7 @@ test('a linkedin video still processing when its retries run out fails with the 
     expect(linkedInPipelineRequests('/rest/posts'))->toBeEmpty();
 });
 
-test('a pinterest pin interrupted before its answer fails asking to check the board', function (string $recovery) {
+test('a pinterest pin interrupted before its answer fails asking to check the board', function (string $recovery): void {
     $target = scheduledPinterestVideoTarget();
     $target->forceFill([
         'status' => PostStatus::Publishing,
@@ -302,7 +302,7 @@ function scheduledPipelineTarget(Platform $platform): Post
     return $post->fresh();
 }
 
-test('a published facebook photo is not imported again when publishing returned only the photo id', function () {
+test('a published facebook photo is not imported again when publishing returned only the photo id', function (): void {
     $target = scheduledPipelineTarget(Platform::Facebook);
     $account = $target->socialAccount;
     $account->update(['scopes' => [...$account->scopes, 'pages_read_engagement']]);
@@ -340,7 +340,7 @@ test('a published facebook photo is not imported again when publishing returned 
     Exceptions::assertNothingReported();
 });
 
-test('a published threads post keeps its identity through a failed permalink lookup and later import', function () {
+test('a published threads post keeps its identity through a failed permalink lookup and later import', function (): void {
     $target = scheduledPipelineTarget(Platform::Threads);
     $account = $target->socialAccount;
     $account->update(['scopes' => [...$account->scopes, 'threads_basic']]);
@@ -376,7 +376,7 @@ test('a published threads post keeps its identity through a failed permalink loo
     Exceptions::assertNothingReported();
 });
 
-test('a threads video still processing after the job waits resumes on the same container', function () {
+test('a threads video still processing after the job waits resumes on the same container', function (): void {
     Sleep::fake();
     $target = scheduledPipelineTarget(Platform::Threads);
     $video = Media::factory()->ownedByPost($target)->stored()->video()->create(['meta' => ['width' => 1080, 'height' => 1920, 'duration' => 254]]);
@@ -409,7 +409,7 @@ test('a threads video still processing after the job waits resumes on the same c
     Exceptions::assertNothingReported();
 });
 
-test('a threads reply still processing resumes on its own container while the post stays live', function () {
+test('a threads reply still processing resumes on its own container while the post stays live', function (): void {
     Sleep::fake();
     $target = scheduledPipelineTarget(Platform::Threads);
     $target->update(['meta' => ['thread_replies' => ['Second']]]);
@@ -445,7 +445,7 @@ test('a threads reply still processing resumes on its own container while the po
         && Str::endsWith($request->url(), '/threads_publish')))->toHaveCount(2);
 });
 
-test('a threads container still processing when its retries run out fails as taking too long', function () {
+test('a threads container still processing when its retries run out fails as taking too long', function (): void {
     Sleep::fake();
     $target = scheduledPipelineTarget(Platform::Threads);
     $target->update(['error_context' => [
@@ -466,7 +466,7 @@ test('a threads container still processing when its retries run out fails as tak
         ->and($target->error_message)->toBe('Threads took too long to process the media. Please try again.');
 });
 
-test('instagram does not duplicate a captionless publication after losing its media id', function (Platform $platform, ContentType $contentType) {
+test('instagram does not duplicate a captionless publication after losing its media id', function (Platform $platform, ContentType $contentType): void {
     $target = scheduledPipelineTarget($platform);
     $target->update(['content' => '']);
     $target->update([
@@ -521,7 +521,7 @@ test('instagram does not duplicate a captionless publication after losing its me
     'Instagram Facebook story' => [Platform::InstagramFacebook, ContentType::InstagramStory],
 ]);
 
-test('each network queue consumes scheduled posts and delayed retries through the worker', function (Platform $platform, string $publisherClass) {
+test('each network queue consumes scheduled posts and delayed retries through the worker', function (Platform $platform, string $publisherClass): void {
     $retrying = scheduledPipelineTarget($platform);
     $broken = scheduledPipelineTarget($platform);
     $retryCalls = 0;
@@ -593,7 +593,7 @@ test('each network queue consumes scheduled posts and delayed retries through th
     'Google Business' => [Platform::GoogleBusiness, GoogleBusinessPublisher::class],
 ]);
 
-test('the TikTok worker publishes through the real publisher and token refresh flow', function (string $scenario) {
+test('the TikTok worker publishes through the real publisher and token refresh flow', function (string $scenario): void {
     Sleep::fake();
 
     $affected = scheduledPipelineTarget(Platform::TikTok);
